@@ -105,6 +105,7 @@
     <button data-p="orders">🧾 ออเดอร์</button>
     <button data-p="expense">💸 รายจ่าย</button>
     <button data-p="report">📊 สรุปยอด</button>
+    <button data-p="recipe">📖 สูตร</button>
     <button data-p="setting">⚙️ เมนู/ตั้งค่า</button>
   </nav>
 </header>
@@ -186,6 +187,31 @@
     </div>
   </section>
 
+  <!-- สูตร -->
+  <section class="page" id="p-recipe">
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">สูตรของร้าน</h2>
+        <span class="row"><label class="btn ghost sm">📥 นำเข้าสูตรจากไฟล์<input type="file" id="importRecipes" accept=".json,application/json" hidden></label>
+        <button class="btn pri sm" id="newRecipe">+ เพิ่มสูตร</button></span>
+      </div>
+      <div class="cats" id="recipeTabs" style="margin-top:10px"></div>
+    </div>
+    <div class="card" id="recipeView"></div>
+    <div class="card" id="recipeEdit" style="display:none">
+      <h2 id="reTitle">แก้ไขสูตร</h2>
+      <input id="reName" class="full" placeholder="ชื่อสูตร เช่น ซอสเผ็ด, แป้งชุบ">
+      <input id="reNote" class="full" placeholder="หมายเหตุ เช่น ได้ประมาณกี่ชิ้น / ใช้กับเมนูไหน" style="margin-top:8px">
+      <table style="margin-top:8px"><thead><tr><th>ส่วนผสม</th><th class="num">ปริมาณ</th><th>หน่วย</th><th>หมายเหตุ</th><th></th></tr></thead><tbody id="reRows"></tbody></table>
+      <button class="btn ghost sm" id="reAddRow" style="margin-top:6px">+ เพิ่มส่วนผสม</button>
+      <textarea id="reSteps" class="full" rows="4" placeholder="วิธีทำ (บรรทัดละขั้นตอน)" style="margin-top:8px;font:inherit;padding:8px;border:1px solid #dee2e6;border-radius:8px"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="btn ghost" id="reCancel">ยกเลิก</button>
+        <button class="btn ok" id="reSave" style="flex:1">บันทึกสูตร</button>
+      </div>
+    </div>
+  </section>
+
   <!-- ตั้งค่า -->
   <section class="page" id="p-setting">
     <div class="card">
@@ -215,6 +241,7 @@
   </section>
 </main>
 <div class="cartbar hide" id="cartbar">🛒 <span id="cartCount">0 ชิ้น</span> · ดูรายการ/คิดเงิน <b id="cartbarTotal">฿0</b></div>
+<datalist id="unitList"><option value="กรัม"><option value="กิโลกรัม"><option value="มล."><option value="ลิตร"><option value="ช้อนโต๊ะ"><option value="ช้อนชา"><option value="ถ้วย"><option value="ฟอง"><option value="ชิ้น"></datalist>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -235,7 +262,8 @@ const DEFAULT={
     {id:11,e:'🥤',n:'น้ำอัดลม',c:'เครื่องดื่ม',p:20}
   ],
   orders:[],   // {id,t,items:[{n,p,q}],total,m,note,void}
-  expenses:[]  // {id,d,c,note,a}
+  expenses:[], // {id,d,c,note,a}
+  recipes:[]   // {id,n,note,ings:[{n,q,u,note}],steps} — สูตรเก็บในเครื่องเท่านั้น ไม่ใส่ในโค้ด
 };
 let db=load();
 if(db.shop==='ร้านไก่ทอด')db.shop='Consept Kitchen';
@@ -395,7 +423,75 @@ $('#restore').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new Fi
 
 function renderHeader(){$('#shopName').textContent=db.shop;document.title=db.shop+' — ระบบขาย'}
 function render(){renderHeader();const p=document.querySelector('.page.on').id;
-  ({'p-sell':renderSell,'p-orders':renderOrders,'p-expense':renderExpense,'p-report':renderReport,'p-setting':renderSetting})[p]()}
+  ({'p-sell':renderSell,'p-orders':renderOrders,'p-expense':renderExpense,'p-report':renderReport,'p-recipe':renderRecipe,'p-setting':renderSetting})[p]()}
+
+// ---------- สูตร ----------
+let curRecipe=null, recipeMul=1, editingId=null;
+const num=v=>{const r=Math.round(v*100)/100;return r.toLocaleString('th-TH',{maximumFractionDigits:2})};
+function renderRecipe(){
+  const rs=db.recipes||(db.recipes=[]);
+  if(!rs.find(r=>r.id==curRecipe))curRecipe=rs[0]?.id??null;
+  $('#recipeTabs').innerHTML=rs.map(r=>`<button class="${r.id==curRecipe?'on':''}" data-id="${r.id}">${esc(r.n)}</button>`).join('')||'<span class="mut">ยังไม่มีสูตร</span>';
+  $('#recipeTabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{curRecipe=b.dataset.id;recipeMul=1;renderRecipe()});
+  const r=rs.find(x=>x.id==curRecipe);
+  $('#recipeView').style.display=r?'block':'none';
+  if(!r)return;
+  const grams=r.ings.filter(i=>i.u==='กรัม').reduce((s,i)=>s+Number(i.q||0),0);
+  $('#recipeView').innerHTML=`
+    <h2>${esc(r.n)}</h2>${r.note?`<p class="mut">${esc(r.note)}</p>`:''}
+    <div class="row" style="margin-bottom:8px"><span>ทำกี่เท่า</span>
+      ${[0.5,1,2,5,10].map(m=>`<button class="btn sm ${m==recipeMul?'pri':'ghost'}" data-m="${m}">×${m}</button>`).join('')}
+      <input type="number" id="mulIn" value="${recipeMul}" step="0.5" min="0" style="width:80px"></div>
+    <table><thead><tr><th>ส่วนผสม</th><th class="num">ปริมาณ</th><th>หน่วย</th><th>หมายเหตุ</th></tr></thead><tbody>
+    ${r.ings.map(i=>`<tr><td>${esc(i.n)}</td><td class="num"><b>${num(i.q*recipeMul)}</b></td><td>${esc(i.u)}</td><td class="mut">${esc(i.note)}${i.note&&recipeMul!=1?' (สูตร ×1)':''}</td></tr>`).join('')}
+    ${grams?`<tr><td><b>น้ำหนักรวม</b></td><td class="num"><b>${num(grams*recipeMul)}</b></td><td>กรัม</td><td></td></tr>`:''}
+    </tbody></table>
+    ${r.steps?`<h2 style="margin-top:12px">วิธีทำ</h2><ol>${r.steps.split('\n').filter(s=>s.trim()).map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:''}
+    <div class="row" style="margin-top:10px"><button class="btn ghost sm" id="reEdit">✏️ แก้ไข</button><button class="btn bad sm" id="reDel">ลบสูตร</button></div>`;
+  $('#recipeView').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{recipeMul=Number(b.dataset.m);renderRecipe()});
+  $('#mulIn').onchange=e=>{recipeMul=Number(e.target.value)||1;renderRecipe()};
+  $('#reEdit').onclick=()=>openRecipeEdit(r);
+  $('#reDel').onclick=()=>{if(!confirm('ลบสูตร "'+r.n+'"?'))return;db.recipes=rs.filter(x=>x!==r);save();renderRecipe()};
+}
+function reRow(i={n:'',q:'',u:'กรัม',note:''}){
+  const tr=document.createElement('tr');
+  tr.innerHTML=`<td><input class="rn" value="${esc(i.n)}" style="width:100%;min-width:110px"></td>
+   <td><input class="rq" type="number" step="any" inputmode="decimal" value="${esc(i.q)}" style="width:70px;text-align:right"></td>
+   <td><input class="ru" value="${esc(i.u)}" list="unitList" style="width:70px"></td>
+   <td><input class="rnote" value="${esc(i.note)}" style="width:100%;min-width:80px"></td>
+   <td><button class="btn bad sm">×</button></td>`;
+  tr.querySelector('button').onclick=()=>tr.remove();
+  $('#reRows').appendChild(tr);
+}
+function openRecipeEdit(r){
+  editingId=r?r.id:null;
+  $('#reTitle').textContent=r?'แก้ไขสูตร':'เพิ่มสูตรใหม่';
+  $('#reName').value=r?r.n:'';$('#reNote').value=r?r.note:'';$('#reSteps').value=r?r.steps:'';
+  $('#reRows').innerHTML='';(r?r.ings:[{},{},{}].map(()=>undefined)).forEach(i=>reRow(i));
+  $('#recipeEdit').style.display='block';$('#recipeView').style.display='none';
+  $('#recipeEdit').scrollIntoView({behavior:'smooth'});
+}
+$('#newRecipe').onclick=()=>openRecipeEdit(null);
+// นำเข้าสูตร: เพิ่มสูตรใหม่ / สูตรชื่อซ้ำจะถูกแทนที่ (ไม่ยุ่งกับยอดขาย)
+$('#importRecipes').onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{
+  const d=JSON.parse(rd.result);const list=Array.isArray(d)?d:d.recipes;if(!Array.isArray(list)||!list.length)throw 0;
+  let added=0,replaced=0;
+  list.forEach((r,k)=>{if(!r||!r.n||!Array.isArray(r.ings))return;
+    const clean={n:String(r.n),note:String(r.note||''),steps:String(r.steps||''),ings:r.ings.map(i=>({n:String(i.n||''),q:Number(i.q)||0,u:String(i.u||''),note:String(i.note||'')})).filter(i=>i.n)};
+    const old=db.recipes.find(x=>x.n===clean.n);
+    if(old){Object.assign(old,clean);replaced++}else{db.recipes.push({id:Date.now()+k,...clean});added++}});
+  if(!added&&!replaced)throw 0;
+  save();curRecipe=null;renderRecipe();toast(`นำเข้าแล้ว: ใหม่ ${added} สูตร, อัปเดต ${replaced} สูตร`);
+}catch(x){alert('ไฟล์สูตรไม่ถูกต้อง')}};rd.readAsText(f);e.target.value=''};
+$('#reAddRow').onclick=()=>reRow();
+$('#reCancel').onclick=()=>{$('#recipeEdit').style.display='none';renderRecipe()};
+$('#reSave').onclick=()=>{
+  const n=$('#reName').value.trim();if(!n)return toast('ใส่ชื่อสูตรก่อน');
+  const ings=[...$('#reRows').querySelectorAll('tr')].map(tr=>({n:tr.querySelector('.rn').value.trim(),q:Number(tr.querySelector('.rq').value)||0,u:tr.querySelector('.ru').value.trim(),note:tr.querySelector('.rnote').value.trim()})).filter(i=>i.n);
+  const data={n,note:$('#reNote').value.trim(),steps:$('#reSteps').value.trim(),ings};
+  if(editingId){Object.assign(db.recipes.find(x=>x.id==editingId),data)}else{const id=Date.now();db.recipes.push({id,...data});curRecipe=id}
+  save();$('#recipeEdit').style.display='none';recipeMul=1;toast('บันทึกสูตรแล้ว');renderRecipe();
+};
 render();
 </script>
 </body>
