@@ -1,5 +1,5 @@
 // เก็บไฟล์ไว้ในเครื่อง เพื่อให้เปิดได้แม้ไม่มีเน็ต
-const CACHE = 'chicken-shop-v1';
+const CACHE = 'chicken-shop-v2';
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

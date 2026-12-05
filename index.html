@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>ร้านไก่ทอด — ระบบขาย</title>
+<title>Consept Kitchen — ระบบขาย</title>
 <meta name="theme-color" content="#e8590c">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="ร้านไก่ทอด">
+<meta name="apple-mobile-web-app-title" content="Consept Kitchen">
 <style>
   :root{--bg:#fff8ef;--card:#fff;--pri:#e8590c;--pri2:#fd7e14;--ok:#2b8a3e;--bad:#c92a2a;--txt:#2b2b2b;--mut:#868e96;--line:#f1e3d3}
   *{box-sizing:border-box}
@@ -99,7 +99,7 @@
 </head>
 <body>
 <header>
-  <h1>🍗 <span id="shopName">ร้านไก่ทอด</span></h1>
+  <h1>🍗 <span id="shopName">Consept Kitchen</span></h1>
   <nav>
     <button data-p="sell" class="on">🛒 ขาย</button>
     <button data-p="orders">🧾 ออเดอร์</button>
@@ -220,7 +220,7 @@
 <script>
 const KEY='friedChickenShop_v1';
 const DEFAULT={
-  shop:'ร้านไก่ทอด',
+  shop:'Consept Kitchen',
   menu:[
     {id:1,e:'🍗',n:'น่องไก่',c:'ไก่ทอด',p:25},
     {id:2,e:'🍗',n:'สะโพกไก่',c:'ไก่ทอด',p:35},
@@ -238,6 +238,7 @@ const DEFAULT={
   expenses:[]  // {id,d,c,note,a}
 };
 let db=load();
+if(db.shop==='ร้านไก่ทอด')db.shop='Consept Kitchen';
 let cart={}; let payM='เงินสด'; let curCat='ทั้งหมด';
 
 function load(){try{return Object.assign(structuredClone(DEFAULT),JSON.parse(localStorage.getItem(KEY))||{})}catch(e){return structuredClone(DEFAULT)}}
@@ -379,13 +380,13 @@ function renderSetting(){
   $('#menuTable').querySelectorAll('input').forEach(i=>i.onchange=()=>{db.menu.find(m=>m.id==i.dataset.id).p=Number(i.value)||0;save();toast('แก้ราคาแล้ว')});
   $('#menuTable').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(!confirm('ลบเมนูนี้?'))return;db.menu=db.menu.filter(m=>m.id!=b.dataset.del);save();renderSetting()});
 }
-$('#saveShop').onclick=()=>{db.shop=$('#shopInput').value.trim()||'ร้านไก่ทอด';save();renderHeader();toast('บันทึกแล้ว')};
+$('#saveShop').onclick=()=>{db.shop=$('#shopInput').value.trim()||'Consept Kitchen';save();renderHeader();toast('บันทึกแล้ว')};
 $('#addMenu').onclick=()=>{const n=$('#mName').value.trim(),p=Number($('#mPrice').value);
   if(!n||!p)return toast('ใส่ชื่อและราคา');
   db.menu.push({id:Date.now(),e:$('#mEmoji').value.trim()||'🍗',n,c:$('#mCat').value.trim()||'อื่นๆ',p});
   save();['#mEmoji','#mName','#mPrice'].forEach(s=>$(s).value='');toast('เพิ่มเมนูแล้ว');renderSetting()};
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
-$('#backup').onclick=()=>download('backup-ร้านไก่ทอด-'+today()+'.json',JSON.stringify(db,null,1),'application/json');
+$('#backup').onclick=()=>download('backup-ConseptKitchen-'+today()+'.json',JSON.stringify(db,null,1),'application/json');
 $('#csv').onclick=()=>{const rows=[['วันที่','เวลา','เลขที่','รายการ','จำนวน','ราคา','รวม','ชำระ','สถานะ']];
   db.orders.forEach(o=>{const d=new Date(o.t);o.items.forEach(i=>rows.push([dkey(o.t),pad(d.getHours())+':'+pad(d.getMinutes()),o.no||'',i.n,i.q,i.p,i.p*i.q,o.m,o.void?'ยกเลิก':'']))});
   download('ยอดขาย-'+today()+'.csv','﻿'+rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv')};
