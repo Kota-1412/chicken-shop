@@ -205,6 +205,7 @@
       <table style="margin-top:8px"><thead><tr><th>ส่วนผสม</th><th class="num">ปริมาณ</th><th>หน่วย</th><th>หมายเหตุ</th><th></th></tr></thead><tbody id="reRows"></tbody></table>
       <button class="btn ghost sm" id="reAddRow" style="margin-top:6px">+ เพิ่มส่วนผสม</button>
       <textarea id="reSteps" class="full" rows="4" placeholder="วิธีทำ (บรรทัดละขั้นตอน)" style="margin-top:8px;font:inherit;padding:8px;border:1px solid #dee2e6;border-radius:8px"></textarea>
+      <input id="reWhy" class="full" placeholder="แก้เพราะอะไร (ไม่บังคับ) เช่น ลดเค็ม, ลูกค้าบอกเผ็ดไป" style="margin-top:8px">
       <div class="row" style="margin-top:10px">
         <button class="btn ghost" id="reCancel">ยกเลิก</button>
         <button class="btn ok" id="reSave" style="flex:1">บันทึกสูตร</button>
@@ -438,7 +439,10 @@ function renderRecipe(){
   if(!r)return;
   const grams=r.ings.filter(i=>i.u==='กรัม').reduce((s,i)=>s+Number(i.q||0),0);
   $('#recipeView').innerHTML=`
-    <h2>${esc(r.n)}</h2>${r.note?`<p class="mut">${esc(r.note)}</p>`:''}
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><h2 style="margin:0">${esc(r.n)}</h2>
+      <button class="btn pri sm" id="reEditTop">✏️ แก้ไขสูตร</button></div>
+    ${r.note?`<p class="mut">${esc(r.note)}</p>`:''}
+    <p class="mut" style="margin:4px 0 8px">แก้ไขล่าสุด: ${r.history&&r.history.length?fmtTime(r.history[0].t):'—'}</p>
     <div class="row" style="margin-bottom:8px"><span>ทำกี่เท่า</span>
       ${[0.5,1,2,5,10].map(m=>`<button class="btn sm ${m==recipeMul?'pri':'ghost'}" data-m="${m}">×${m}</button>`).join('')}
       <input type="number" id="mulIn" value="${recipeMul}" step="0.5" min="0" style="width:80px"></div>
@@ -447,11 +451,42 @@ function renderRecipe(){
     ${grams?`<tr><td><b>น้ำหนักรวม</b></td><td class="num"><b>${num(grams*recipeMul)}</b></td><td>กรัม</td><td></td></tr>`:''}
     </tbody></table>
     ${r.steps?`<h2 style="margin-top:12px">วิธีทำ</h2><ol>${r.steps.split('\n').filter(s=>s.trim()).map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:''}
-    <div class="row" style="margin-top:10px"><button class="btn ghost sm" id="reEdit">✏️ แก้ไข</button><button class="btn bad sm" id="reDel">ลบสูตร</button></div>`;
+    <h2 style="margin-top:16px">🕘 ประวัติการแก้ไขสูตร</h2>
+    ${(r.history||[]).length?`<table><thead><tr><th>เมื่อ</th><th>เปลี่ยนอะไร</th><th></th></tr></thead><tbody>${r.history.map((h,k)=>{
+      const newer=k===0?snap(r):r.history[k-1].old;
+      return `<tr><td style="white-space:nowrap">${fmtTime(h.t)}</td><td>${h.why?`<b>${esc(h.why)}</b><br>`:''}${recipeDiff(h.old,newer).map(esc).join('<br>')||'<span class="mut">ไม่มีการเปลี่ยนส่วนผสม</span>'}</td>
+       <td><button class="btn ghost sm" data-back="${k}">↩️ ย้อนกลับเป็นแบบก่อนแก้</button></td></tr>`}).join('')}</tbody></table>`
+      :'<p class="mut">ยังไม่เคยแก้ไข — ทุกครั้งที่แก้ ระบบจะเก็บสูตรเดิมไว้ให้ย้อนกลับได้</p>'}
+    <div class="row" style="margin-top:12px"><button class="btn ghost sm" id="reEdit">✏️ แก้ไขสูตร</button><button class="btn bad sm" id="reDel">ลบสูตร</button></div>`;
   $('#recipeView').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{recipeMul=Number(b.dataset.m);renderRecipe()});
   $('#mulIn').onchange=e=>{recipeMul=Number(e.target.value)||1;renderRecipe()};
-  $('#reEdit').onclick=()=>openRecipeEdit(r);
-  $('#reDel').onclick=()=>{if(!confirm('ลบสูตร "'+r.n+'"?'))return;db.recipes=rs.filter(x=>x!==r);save();renderRecipe()};
+  $('#reEdit').onclick=$('#reEditTop').onclick=()=>openRecipeEdit(r);
+  $('#recipeView').querySelectorAll('[data-back]').forEach(b=>b.onclick=()=>{const h=r.history[b.dataset.back];
+    if(!confirm('ย้อนสูตรกลับเป็นแบบก่อนแก้เมื่อ '+fmtTime(h.t)+'?\n(สูตรปัจจุบันจะถูกเก็บไว้ในประวัติ ย้อนกลับได้อีก)'))return;
+    applyRecipe(r,structuredClone(h.old),'ย้อนกลับเป็นแบบก่อนแก้ '+fmtTime(h.t));save();toast('ย้อนกลับแล้ว');renderRecipe()});
+  $('#reDel').onclick=()=>{if(prompt('ลบสูตร "'+r.n+'" ถาวร (ประวัติจะหายด้วย)\nพิมพ์คำว่า ลบ เพื่อยืนยัน')!=='ลบ')return toast('ยกเลิกการลบ');db.recipes=rs.filter(x=>x!==r);save();renderRecipe()};
+}
+// ---- ประวัติการแก้ไข ----
+const fmtTime=t=>{const d=new Date(t);return pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+(d.getFullYear()+543)+' '+pad(d.getHours())+':'+pad(d.getMinutes())};
+const snap=r=>structuredClone({n:r.n,note:r.note||'',steps:r.steps||'',ings:r.ings});
+function applyRecipe(r,data,why){
+  const before=snap(r);
+  if(JSON.stringify(before)===JSON.stringify(snap(data)))return false;
+  r.history=r.history||[];r.history.unshift({t:Date.now(),why:why||'',old:before});
+  if(r.history.length>100)r.history.length=100;
+  Object.assign(r,data);return true;
+}
+function recipeDiff(a,b){
+  const out=[];const ia={},ib={};a.ings.forEach(i=>ia[i.n]=i);b.ings.forEach(i=>ib[i.n]=i);
+  if(a.n!==b.n)out.push('ชื่อ: '+a.n+' → '+b.n);
+  b.ings.forEach(i=>{const o=ia[i.n];
+    if(!o)out.push('➕ เพิ่ม '+i.n+' '+num(i.q)+' '+i.u);
+    else if(o.q!=i.q||o.u!==i.u)out.push('✏️ '+i.n+': '+num(o.q)+' '+o.u+' → '+num(i.q)+' '+i.u);
+    else if((o.note||'')!==(i.note||''))out.push('📝 หมายเหตุ '+i.n);});
+  a.ings.forEach(i=>{if(!ib[i.n])out.push('➖ เอาออก '+i.n+' '+num(i.q)+' '+i.u)});
+  if((a.steps||'')!==(b.steps||''))out.push('📋 แก้วิธีทำ');
+  if((a.note||'')!==(b.note||''))out.push('📝 แก้หมายเหตุสูตร');
+  return out;
 }
 function reRow(i={n:'',q:'',u:'กรัม',note:''}){
   const tr=document.createElement('tr');
@@ -467,6 +502,7 @@ function openRecipeEdit(r){
   editingId=r?r.id:null;
   $('#reTitle').textContent=r?'แก้ไขสูตร':'เพิ่มสูตรใหม่';
   $('#reName').value=r?r.n:'';$('#reNote').value=r?r.note:'';$('#reSteps').value=r?r.steps:'';
+  $('#reWhy').value='';$('#reWhy').style.display=r?'block':'none';
   $('#reRows').innerHTML='';(r?r.ings:[{},{},{}].map(()=>undefined)).forEach(i=>reRow(i));
   $('#recipeEdit').style.display='block';$('#recipeView').style.display='none';
   $('#recipeEdit').scrollIntoView({behavior:'smooth'});
@@ -479,8 +515,8 @@ $('#importRecipes').onchange=e=>{const f=e.target.files[0];if(!f)return;const rd
   list.forEach((r,k)=>{if(!r||!r.n||!Array.isArray(r.ings))return;
     const clean={n:String(r.n),note:String(r.note||''),steps:String(r.steps||''),ings:r.ings.map(i=>({n:String(i.n||''),q:Number(i.q)||0,u:String(i.u||''),note:String(i.note||'')})).filter(i=>i.n)};
     const old=db.recipes.find(x=>x.n===clean.n);
-    if(old){Object.assign(old,clean);replaced++}else{db.recipes.push({id:Date.now()+k,...clean});added++}});
-  if(!added&&!replaced)throw 0;
+    if(old){if(applyRecipe(old,clean,'นำเข้าจากไฟล์'))replaced++}else{db.recipes.push({id:Date.now()+k,...clean});added++}});
+  if(!added&&!replaced){toast('สูตรในไฟล์เหมือนของเดิมทุกอย่าง ไม่มีอะไรเปลี่ยน');return}
   save();curRecipe=null;renderRecipe();toast(`นำเข้าแล้ว: ใหม่ ${added} สูตร, อัปเดต ${replaced} สูตร`);
 }catch(x){alert('ไฟล์สูตรไม่ถูกต้อง')}};rd.readAsText(f);e.target.value=''};
 $('#reAddRow').onclick=()=>reRow();
@@ -489,8 +525,10 @@ $('#reSave').onclick=()=>{
   const n=$('#reName').value.trim();if(!n)return toast('ใส่ชื่อสูตรก่อน');
   const ings=[...$('#reRows').querySelectorAll('tr')].map(tr=>({n:tr.querySelector('.rn').value.trim(),q:Number(tr.querySelector('.rq').value)||0,u:tr.querySelector('.ru').value.trim(),note:tr.querySelector('.rnote').value.trim()})).filter(i=>i.n);
   const data={n,note:$('#reNote').value.trim(),steps:$('#reSteps').value.trim(),ings};
-  if(editingId){Object.assign(db.recipes.find(x=>x.id==editingId),data)}else{const id=Date.now();db.recipes.push({id,...data});curRecipe=id}
-  save();$('#recipeEdit').style.display='none';recipeMul=1;toast('บันทึกสูตรแล้ว');renderRecipe();
+  let msg='บันทึกสูตรแล้ว';
+  if(editingId){if(!applyRecipe(db.recipes.find(x=>x.id==editingId),data,$('#reWhy').value.trim()))msg='ไม่มีอะไรเปลี่ยน'}
+  else{const id=Date.now();db.recipes.push({id,...data,history:[]});curRecipe=id}
+  save();$('#recipeEdit').style.display='none';recipeMul=1;toast(msg);renderRecipe();
 };
 render();
 </script>
