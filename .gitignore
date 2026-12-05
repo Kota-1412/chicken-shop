@@ -1,0 +1,6 @@
+# ห้ามอัปโหลดสูตรหรือไฟล์สำรองข้อมูลขึ้น GitHub (repo นี้เป็นสาธารณะ)
+*.json
+!manifest.json
+*recipe*
+*สูตร*
+backup*
